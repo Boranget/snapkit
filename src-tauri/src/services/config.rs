@@ -17,8 +17,8 @@ pub struct Config {
 
 pub fn default_config() -> Config {
     Config {
-        hotkey_capture: "F1".to_string(),
-        hotkey_pin: "F3".to_string(),
+        hotkey_capture: "Alt+F3".to_string(),
+        hotkey_pin: "Alt+F4".to_string(),
         save_path: None,
         show_magnifier: true,
         show_crosshair: true,

@@ -2,18 +2,17 @@ use tauri::{path::BaseDirectory, AppHandle, Manager};
 use screenshots::Screen;
 use std::io::Read;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use arboard::{Clipboard, ImageData};
 
 #[tauri::command]
 pub fn screenshot(app: AppHandle) -> Result<String, String> {
     eprintln!("[Rust] screenshot 命令被调用");
     
-    // 在截图前先隐藏截图窗口，避免截到自己
     let mut screenshot_window_hidden = false;
     if let Some(screenshot_win) = app.get_webview_window("screenshot_overlay") {
         eprintln!("[Rust] 隐藏截图窗口");
         if screenshot_win.hide().is_ok() {
             screenshot_window_hidden = true;
-            // 给窗口一点时间完全隐藏
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
     }
@@ -32,7 +31,6 @@ pub fn screenshot(app: AppHandle) -> Result<String, String> {
     
     eprintln!("[Rust] 截图文件路径：{:?}", file_path);
     
-    // 确保目录存在
     if let Some(parent) = file_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| {
             eprintln!("[Rust] 创建目录失败：{}", e);
@@ -45,7 +43,6 @@ pub fn screenshot(app: AppHandle) -> Result<String, String> {
         e.to_string()
     })?;
     
-    // 读取图片文件并转换为 base64
     let mut file = std::fs::File::open(&file_path).map_err(|e| {
         eprintln!("[Rust] 打开截图文件失败：{}", e);
         e.to_string()
@@ -62,7 +59,6 @@ pub fn screenshot(app: AppHandle) -> Result<String, String> {
     
     eprintln!("[Rust] 截图成功，返回 base64 数据 URL，长度：{}", data_url.len());
     
-    // 截图完成后重新显示截图窗口
     if screenshot_window_hidden {
         if let Some(screenshot_win) = app.get_webview_window("screenshot_overlay") {
             eprintln!("[Rust] 重新显示截图窗口");
@@ -71,6 +67,52 @@ pub fn screenshot(app: AppHandle) -> Result<String, String> {
     }
     
     Ok(data_url)
+}
+
+#[tauri::command]
+pub fn screenshot_and_copy(app: AppHandle) -> Result<(), String> {
+    eprintln!("[Rust] screenshot_and_copy 命令被调用");
+    
+    let monitors = Screen::all().map_err(|e| e.to_string())?;
+    let primary = &monitors[0];
+    
+    eprintln!("[Rust] 开始截图...");
+    let image = primary.capture().map_err(|e| e.to_string())?;
+    eprintln!("[Rust] 截图完成，图片尺寸：{}x{}", image.width(), image.height());
+    
+    let temp_path = app
+        .path()
+        .resolve("temp_screenshot.png", BaseDirectory::AppData)
+        .map_err(|e| e.to_string())?;
+    
+    if let Some(parent) = temp_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    
+    image.save(&temp_path).map_err(|e| {
+        eprintln!("[Rust] 保存截图失败：{}", e);
+        e.to_string()
+    })?;
+    
+    eprintln!("[Rust] 截图已保存到: {:?}", temp_path);
+    
+    let image_data = image::open(&temp_path).map_err(|e| e.to_string())?;
+    let rgba = image_data.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    
+    let img_data = ImageData {
+        width: width as usize,
+        height: height as usize,
+        bytes: std::borrow::Cow::Owned(rgba.to_vec()),
+    };
+    
+    let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
+    clipboard.set_image(img_data).map_err(|e| e.to_string())?;
+    
+    let _ = std::fs::remove_file(&temp_path);
+    
+    eprintln!("[Rust] 截图已复制到剪贴板");
+    Ok(())
 }
 
 #[tauri::command]
@@ -110,7 +152,7 @@ pub fn screenshot_crop(
 }
 
 #[tauri::command]
-pub fn screenshot_copy(app: AppHandle, x: u32, y: u32, width: u32, height: u32) -> Result<String, String> {
+pub fn screenshot_copy(app: AppHandle, x: u32, y: u32, width: u32, height: u32) -> Result<(), String> {
     let file_path = app
         .path()
         .resolve("temp_screenshot.png", BaseDirectory::AppData)
@@ -118,24 +160,27 @@ pub fn screenshot_copy(app: AppHandle, x: u32, y: u32, width: u32, height: u32) 
     
     let image = image::open(&file_path).map_err(|e| e.to_string())?;
     let cropped = image.crop_imm(x, y, width, height);
+    let rgba = cropped.to_rgba8();
     
-    let temp_clipboard_path = app
-        .path()
-        .resolve("temp_clipboard.png", BaseDirectory::AppData)
-        .map_err(|e| e.to_string())?;
+    let img_data = arboard::ImageData {
+        width: width as usize,
+        height: height as usize,
+        bytes: std::borrow::Cow::Owned(rgba.to_vec()),
+    };
     
-    cropped.save(&temp_clipboard_path).map_err(|e| e.to_string())?;
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    clipboard.set_image(img_data).map_err(|e| e.to_string())?;
     
-    Ok(temp_clipboard_path.to_string_lossy().to_string())
+    eprintln!("[Rust] 框选区域已复制到剪贴板");
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn open_screenshot_window(app_handle: tauri::AppHandle) -> Result<(), String> {
+pub async fn open_screenshot_window(app_handle: tauri::AppHandle, copy_mode: bool) -> Result<(), String> {
     use tauri::{WebviewUrl, WebviewWindowBuilder};
     
-    eprintln!("[Rust] 打开截图窗口...");
+    eprintln!("[Rust] 打开截图窗口... (copy_mode={})", copy_mode);
     
-    // 检查是否已经存在截图窗口
     if let Some(existing) = app_handle.get_webview_window("screenshot_overlay") {
         eprintln!("[Rust] 截图窗口已存在，将其前置");
         let _ = existing.set_focus();
@@ -153,8 +198,8 @@ pub async fn open_screenshot_window(app_handle: tauri::AppHandle) -> Result<(), 
     
     eprintln!("[Rust] 开始创建截图窗口...");
     
-    // 使用 tauri://localhost URL 确保 Tauri API 正确注入
-    let url = WebviewUrl::App("index.html?mode=screenshot".into());
+    let mode_param = if copy_mode { "screenshot&copy=1" } else { "screenshot" };
+    let url = WebviewUrl::App(format!("index.html?mode={}", mode_param).into());
     eprintln!("[Rust] 使用 URL: {:?}", url);
     
     eprintln!("[Rust] 开始创建 WebviewWindowBuilder...");
@@ -174,7 +219,6 @@ pub async fn open_screenshot_window(app_handle: tauri::AppHandle) -> Result<(), 
     match builder.build() {
         Ok(win) => {
             eprintln!("[Rust] 截图窗口创建成功！窗口标签：{}", win.label());
-            // 延迟打开开发者工具，确保窗口已完全加载
             #[cfg(debug_assertions)]
             {
                 let win_clone = win.clone();

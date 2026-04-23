@@ -9,13 +9,14 @@ use tauri::{
     tray::TrayIconBuilder,
     Emitter, Manager,
 };
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, Code, Modifiers};
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                // 只有设置窗口才隐藏到托盘,其他窗口正常关闭
                 if window.label() == "main" {
                     api.prevent_close();
                     let _ = window.hide();
@@ -26,18 +27,17 @@ fn main() {
             println!("SnapKit initialized");
             let _config = config::load_config();
 
-            // 创建托盘菜单
+            let screenshot_shortcut = Shortcut::new(Some(Modifiers::ALT), Code::F3);
+
             let settings_i = MenuItem::with_id(app, "settings", "设置", true, None::<String>)?;
             let quit_i = MenuItem::with_id(app, "quit", "退出", true, None::<String>)?;
             let menu = Menu::with_items(app, &[&settings_i, &quit_i])?;
 
-            // 加载托盘图标
             let icon = app
                 .default_window_icon()
                 .cloned()
                 .ok_or("Failed to get window icon")?;
 
-            // 创建系统托盘
             let _tray = TrayIconBuilder::new()
                 .icon(icon)
                 .menu(&menu)
@@ -57,13 +57,23 @@ fn main() {
                 })
                 .build(app)?;
 
-            // 发送应用初始化完成事件
+            let global_shortcut = app.global_shortcut();
+            
+            let _ = global_shortcut.unregister(screenshot_shortcut);
+
+            let app_handle = app.handle().clone();
+            let _ = global_shortcut.on_shortcut(screenshot_shortcut, move |_app, _shortcut, _event| {
+                eprintln!("[Rust] Global shortcut Alt+F3 triggered");
+                let _ = app_handle.emit("global-shortcut-screenshot", ());
+            });
+
             app.emit("app-ready", ()).ok();
 
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             screenshot::screenshot,
+            screenshot::screenshot_and_copy,
             screenshot::screenshot_crop,
             screenshot::screenshot_copy,
             screenshot::open_screenshot_window,

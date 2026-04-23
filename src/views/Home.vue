@@ -14,11 +14,11 @@
       <div class="empty-content">
         <div class="empty-icon">📸</div>
         <h1>SnapKit</h1>
-        <p>点击按钮或按 F1 开始截图</p>
+        <p>点击按钮或按 Alt+F3 开始截图</p>
         <button class="capture-btn" @click="handleCapture">
           📷 截取屏幕
         </button>
-        <p class="shortcut-hint">快捷键: F1 截图 | F3 贴图</p>
+        <p class="shortcut-hint">快捷键: Alt+F3 截图 | F3 贴图</p>
       </div>
     </div>
 
@@ -35,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useScreenshotStore } from '@/stores/screenshot'
 import { usePinWindowStore } from '@/stores/pinWindow'
 import { CanvasEditor } from '@/components/common'
@@ -43,6 +43,7 @@ import { AnnotationToolbar } from '@/components/annotation'
 import { PinWindow } from '@/components/pin'
 import { useHotkeys } from '@/composables/useHotkeys'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 
 const screenshot = useScreenshotStore()
 const pinWindows = usePinWindowStore()
@@ -50,7 +51,7 @@ const editorRef = ref<InstanceType<typeof CanvasEditor> | null>(null)
 const showAnnotation = ref(false)
 
 async function handleCapture() {
-  await invoke('open_screenshot_window')
+  await invoke('open_screenshot_window', { copyMode: false })
 }
 
 async function handleSave() {
@@ -69,9 +70,15 @@ async function handlePin() {
 }
 
 useHotkeys([
-  { key: 'F1', handler: () => handleCapture() },
+  { key: 'F3', alt: true, handler: () => handleCapture() },
   { key: 'F3', handler: () => handlePin() },
 ])
+
+onMounted(async () => {
+  await listen('global-shortcut-screenshot', async () => {
+    await handleCapture()
+  })
+})
 </script>
 
 <style scoped>

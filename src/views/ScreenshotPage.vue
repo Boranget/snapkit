@@ -15,7 +15,7 @@
     />
     <canvas ref="maskCanvas" class="mask-canvas"></canvas>
     
-    <div v-if="isSelectionDone && selection" class="toolbar" :style="toolbarStyle">
+    <div v-if="!copyMode && isSelectionDone && selection" class="toolbar" :style="toolbarStyle">
       <button class="tool-btn" @click.stop="handleCopy" title="复制到剪贴板 (Ctrl+C)">
         📋 复制
       </button>
@@ -59,6 +59,7 @@ const endPoint = ref({ x: 0, y: 0 })
 const selection = ref<Selection | null>(null)
 const screenshotPath = ref('')
 const imageLoaded = ref(false)
+const copyMode = ref(false)
 
 const toolbarStyle = computed(() => {
   if (!selection.value) return {}
@@ -72,8 +73,11 @@ const toolbarStyle = computed(() => {
 async function initScreenshot() {
   console.log('[ScreenshotPage] 开始初始化截图功能...')
   try {
+    const urlParams = new URLSearchParams(window.location.search)
+    copyMode.value = urlParams.get('copy') === '1'
+    console.log('[ScreenshotPage] copyMode:', copyMode.value)
+
     console.log('[ScreenshotPage] 调用后端 screenshot 命令...')
-    // 后端现在返回 base64 数据 URL
     const dataUrl = await invoke<string>('screenshot')
     console.log('[ScreenshotPage] 截图数据 URL 长度:', dataUrl.length)
     
@@ -125,6 +129,10 @@ function handleMouseUp(e: MouseEvent) {
   isSelecting.value = false
   if (selection.value && selection.value.width > 5 && selection.value.height > 5) {
     isSelectionDone.value = true
+    
+    if (copyMode.value) {
+      handleCopy()
+    }
   }
 }
 
@@ -169,7 +177,6 @@ function handleCancel() {
 
 function getPhysicalSelection(): Selection | null {
   if (!selection.value) return null
-  // 直接使用逻辑坐标，暂不乘以缩放因子
   return {
     x: Math.floor(selection.value.x),
     y: Math.floor(selection.value.y),
