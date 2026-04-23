@@ -1,0 +1,334 @@
+<template>
+  <div 
+    class="screenshot-page"
+    @mousedown="handleMouseDown"
+    @mousemove="handleMouseMove"
+    @mouseup="handleMouseUp"
+  >
+    <img 
+      v-if="screenshotPath" 
+      :src="convertFileSrc(screenshotPath)" 
+      class="bg-image" 
+      draggable="false"
+      @load="onImageLoad"
+      @error="onImageError"
+    />
+    <canvas ref="maskCanvas" class="mask-canvas"></canvas>
+    
+    <div v-if="isSelectionDone && selection" class="toolbar" :style="toolbarStyle">
+      <button class="tool-btn" @click.stop="handleCopy" title="复制到剪贴板 (Ctrl+C)">
+        📋 复制
+      </button>
+      <button class="tool-btn" @click.stop="handleSave" title="保存 (Ctrl+S)">
+        💾 保存
+      </button>
+      <button class="tool-btn primary" @click.stop="handlePin" title="贴图 (Ctrl+T)">
+        📌 贴图
+      </button>
+      <div class="toolbar-divider"></div>
+      <button class="tool-btn" @click.stop="handleAnnotate" title="标注">
+        🎨 标注
+      </button>
+      <button class="tool-btn" @click.stop="handleCancel" title="取消 (Esc)">
+        ✕ 取消
+      </button>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
+import { convertFileSrc } from '@tauri-apps/api/core'
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
+
+interface Selection {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+const emit = defineEmits<{
+  close: []
+}>()
+
+const maskCanvas = ref<HTMLCanvasElement | null>(null)
+const isSelecting = ref(false)
+const isSelectionDone = ref(false)
+const startPoint = ref({ x: 0, y: 0 })
+const endPoint = ref({ x: 0, y: 0 })
+const selection = ref<Selection | null>(null)
+const screenshotPath = ref('')
+const scaleFactor = ref(1)
+
+const toolbarStyle = computed(() => {
+  if (!selection.value) return {}
+  const top = selection.value.y + selection.value.height + 60
+  return {
+    left: `${selection.value.x}px`,
+    top: `${Math.min(top, window.innerHeight - 60)}px`,
+  }
+})
+
+async function initScreenshot() {
+  console.log('[ScreenshotPage] 开始初始化截图功能...')
+  try {
+    console.log('[ScreenshotPage] 调用后端 screenshot 命令...')
+    screenshotPath.value = await invoke<string>('screenshot')
+    console.log('[ScreenshotPage] 截图路径:', screenshotPath.value)
+    
+    const webviewWindow = getCurrentWebviewWindow()
+    scaleFactor.value = await webviewWindow.scaleFactor()
+    console.log('[ScreenshotPage] 缩放因子:', scaleFactor.value)
+    console.log('[ScreenshotPage] 初始化完成')
+  } catch (error) {
+    console.error('[ScreenshotPage] 截图失败:', error)
+  }
+}
+
+function onImageLoad() {
+  console.log('[ScreenshotPage] 截图图片加载成功，缩放因子:', scaleFactor.value)
+}
+
+function onImageError(error: Event) {
+  console.error('[ScreenshotPage] 截图图片加载失败:', error)
+  console.error('[ScreenshotPage] 图片路径:', screenshotPath.value)
+  console.error('[ScreenshotPage] 转换后的 src:', convertFileSrc(screenshotPath.value))
+}
+
+function handleMouseDown(e: MouseEvent) {
+  if (e.button !== 0) return
+  e.stopPropagation()
+  isSelecting.value = true
+  isSelectionDone.value = false
+  startPoint.value = { x: e.clientX, y: e.clientY }
+  endPoint.value = { x: e.clientX, y: e.clientY }
+  selection.value = { x: e.clientX, y: e.clientY, width: 0, height: 0 }
+}
+
+function handleMouseMove(e: MouseEvent) {
+  e.stopPropagation()
+  endPoint.value = { x: e.clientX, y: e.clientY }
+  
+  if (!isSelecting.value) return
+  
+  const x = Math.min(startPoint.value.x, endPoint.value.x)
+  const y = Math.min(startPoint.value.y, endPoint.value.y)
+  const width = Math.abs(endPoint.value.x - startPoint.value.x)
+  const height = Math.abs(endPoint.value.y - startPoint.value.y)
+  
+  selection.value = { x, y, width, height }
+  drawMask(x, y, width, height)
+}
+
+function handleMouseUp(e: MouseEvent) {
+  e.stopPropagation()
+  if (!isSelecting.value) return
+  isSelecting.value = false
+  if (selection.value && selection.value.width > 5 && selection.value.height > 5) {
+    isSelectionDone.value = true
+  }
+}
+
+function drawMask(selX: number, selY: number, selW: number, selH: number) {
+  const canvas = maskCanvas.value
+  if (!canvas) return
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  
+  canvas.width = window.innerWidth
+  canvas.height = window.innerHeight
+  
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  
+  if (selW > 0 && selH > 0) {
+    ctx.clearRect(selX, selY, selW, selH)
+    
+    ctx.strokeStyle = '#409cff'
+    ctx.lineWidth = 2
+    ctx.strokeRect(selX, selY, selW, selH)
+    
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'
+    ctx.lineWidth = 1
+    ctx.strokeRect(selX - 1, selY - 1, selW + 2, selH + 2)
+  }
+}
+
+function handleKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    handleCancel()
+  }
+  if (e.key === 'Enter' && isSelectionDone.value) {
+    handleCopy()
+  }
+}
+
+function handleCancel() {
+  emit('close')
+}
+
+function getPhysicalSelection(): Selection | null {
+  if (!selection.value) return null
+  return {
+    x: Math.floor(selection.value.x * scaleFactor.value),
+    y: Math.floor(selection.value.y * scaleFactor.value),
+    width: Math.floor(selection.value.width * scaleFactor.value),
+    height: Math.floor(selection.value.height * scaleFactor.value),
+  }
+}
+
+async function handleCopy() {
+  const physical = getPhysicalSelection()
+  if (!physical) return
+  try {
+    await invoke('screenshot_copy', {
+      x: physical.x,
+      y: physical.y,
+      width: physical.width,
+      height: physical.height,
+    })
+    handleCancel()
+  } catch (error) {
+    console.error('Copy failed:', error)
+  }
+}
+
+async function handleSave() {
+  const physical = getPhysicalSelection()
+  if (!physical) return
+  try {
+    const savePath = await invoke<string>('screenshot_crop', {
+      x: physical.x,
+      y: physical.y,
+      width: physical.width,
+      height: physical.height,
+    })
+    console.log('Saved to:', savePath)
+    handleCancel()
+  } catch (error) {
+    console.error('Save failed:', error)
+  }
+}
+
+async function handlePin() {
+  const physical = getPhysicalSelection()
+  if (!physical) return
+  try {
+    await invoke('screenshot_crop', {
+      x: physical.x,
+      y: physical.y,
+      width: physical.width,
+      height: physical.height,
+    })
+    handleCancel()
+  } catch (error) {
+    console.error('Pin failed:', error)
+  }
+}
+
+async function handleAnnotate() {
+  const physical = getPhysicalSelection()
+  if (!physical) return
+  try {
+    const savePath = await invoke<string>('screenshot_crop', {
+      x: physical.x,
+      y: physical.y,
+      width: physical.width,
+      height: physical.height,
+    })
+    console.log('Annotate:', savePath)
+    handleCancel()
+  } catch (error) {
+    console.error('Annotate failed:', error)
+  }
+}
+
+onMounted(async () => {
+  window.addEventListener('keydown', handleKeyDown)
+  await initScreenshot()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeyDown)
+})
+</script>
+
+<style scoped>
+.screenshot-page {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9999;
+  cursor: crosshair;
+  overflow: hidden;
+  background: #1a1a1a;
+}
+
+.bg-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mask-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.toolbar {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+  background: rgba(30, 30, 30, 0.95);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+  z-index: 10000;
+}
+
+.tool-btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.tool-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.tool-btn.primary {
+  background: rgba(64, 156, 255, 0.6);
+}
+
+.tool-btn.primary:hover {
+  background: rgba(64, 156, 255, 0.8);
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 32px;
+  background: rgba(255, 255, 255, 0.2);
+}
+</style>

@@ -1,0 +1,48 @@
+# Node.js / Frontend
+node_modules/
+dist/
+.npm
+.yarn
+pnpm-lock.yaml.lock
+
+# Rust / Tauri Backend
+src-tauri/target/
+src-tauri/Cargo.lock
+**/*.rs.bk
+*.pdb
+
+# Build outputs
+**/*.log
+**/*.dll
+**/*.exe
+**/*.so
+**/*.dylib
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# IDE and Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.sublime-*
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Test coverage
+coverage/
+*.lcov
+
+# Tauri specific
+src-tauri/icons/generated/
+src-tauri/gen/schemas/*.json
+!src-tauri/gen/schemas/.gitkeep
