@@ -15,7 +15,28 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .on_window_event(|_window, _event| {
+        .on_window_event(|window, event| {
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    let label = window.label();
+                    eprintln!("[Rust] 窗口关闭请求: {}", label);
+                    
+                    // 对于设置窗口，隐藏而不是关闭
+                    if label == "settings" {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        eprintln!("[Rust] 设置窗口已隐藏");
+                    } else {
+                        // 其他窗口允许关闭，但应用不会退出
+                        // Tauri 2 中需要有托盘图标才能保持运行
+                        eprintln!("[Rust] 允许窗口 {} 关闭", label);
+                    }
+                }
+                tauri::WindowEvent::Destroyed => {
+                    eprintln!("[Rust] 窗口已销毁: {}", window.label());
+                }
+                _ => {}
+            }
         })
         .setup(|app| {
             println!("SnapKit initialized");

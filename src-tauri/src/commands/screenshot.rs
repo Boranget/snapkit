@@ -225,7 +225,8 @@ pub fn open_screenshot_window(app_handle: tauri::AppHandle, copy_mode: bool) -> 
 #[tauri::command]
 pub fn close_screenshot_window(app_handle: tauri::AppHandle) -> Result<(), String> {
     if let Some(window) = app_handle.get_webview_window("screenshot_overlay") {
-        let _ = window.close();
+        eprintln!("[Rust] 隐藏截图窗口");
+        let _ = window.hide();
     }
     
     Ok(())
