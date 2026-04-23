@@ -176,7 +176,7 @@ pub fn screenshot_copy(app: AppHandle, x: u32, y: u32, width: u32, height: u32) 
 }
 
 #[tauri::command]
-pub async fn open_screenshot_window(app_handle: tauri::AppHandle, copy_mode: bool) -> Result<(), String> {
+pub fn open_screenshot_window(app_handle: tauri::AppHandle, copy_mode: bool) -> Result<(), String> {
     use tauri::{WebviewUrl, WebviewWindowBuilder};
     
     eprintln!("[Rust] 打开截图窗口... (copy_mode={})", copy_mode);
@@ -186,23 +186,10 @@ pub async fn open_screenshot_window(app_handle: tauri::AppHandle, copy_mode: boo
         let _ = existing.set_focus();
         return Ok(());
     }
-    eprintln!("[Rust] 截图窗口不存在，继续创建");
-    
-    if let Some(main) = app_handle.get_webview_window("main") {
-        eprintln!("[Rust] 找到主窗口，正在隐藏...");
-        let _ = main.hide();
-        eprintln!("[Rust] 主窗口已隐藏");
-    } else {
-        eprintln!("[Rust] 警告：未找到主窗口");
-    }
-    
-    eprintln!("[Rust] 开始创建截图窗口...");
     
     let mode_param = if copy_mode { "screenshot&copy=1" } else { "screenshot" };
     let url = WebviewUrl::App(format!("index.html?mode={}", mode_param).into());
-    eprintln!("[Rust] 使用 URL: {:?}", url);
     
-    eprintln!("[Rust] 开始创建 WebviewWindowBuilder...");
     let builder = WebviewWindowBuilder::new(
         &app_handle,
         "screenshot_overlay",
@@ -215,7 +202,6 @@ pub async fn open_screenshot_window(app_handle: tauri::AppHandle, copy_mode: boo
     .focused(true)
     .devtools(true);
     
-    eprintln!("[Rust] 调用 build() 创建窗口...");
     match builder.build() {
         Ok(win) => {
             eprintln!("[Rust] 截图窗口创建成功！窗口标签：{}", win.label());
@@ -224,12 +210,9 @@ pub async fn open_screenshot_window(app_handle: tauri::AppHandle, copy_mode: boo
                 let win_clone = win.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(500));
-                    eprintln!("[Rust] 尝试打开开发者工具...");
                     let _ = win_clone.open_devtools();
-                    eprintln!("[Rust] 开发者工具已打开");
                 });
             }
-            eprintln!("[Rust] open_screenshot_window 完成，返回 Ok");
             Ok(())
         }
         Err(e) => {
@@ -244,9 +227,6 @@ pub fn close_screenshot_window(app_handle: tauri::AppHandle) -> Result<(), Strin
     if let Some(window) = app_handle.get_webview_window("screenshot_overlay") {
         let _ = window.close();
     }
-    
-    // 不再自动显示主窗口，主窗口保持隐藏状态
-    // 用户需要通过托盘菜单手动打开设置窗口
     
     Ok(())
 }

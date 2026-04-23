@@ -7,7 +7,7 @@ use snapkit_lib::services::config;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Emitter, Manager,
+    Manager, WebviewUrl, WebviewWindowBuilder,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, Code, Modifiers, ShortcutState};
 
@@ -15,13 +15,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
-            }
+        .on_window_event(|_window, _event| {
         })
         .setup(|app| {
             println!("SnapKit initialized");
@@ -29,6 +23,7 @@ fn main() {
 
             let screenshot_shortcut = Shortcut::new(Some(Modifiers::ALT), Code::F3);
 
+            let app_handle = app.handle().clone();
             let settings_i = MenuItem::with_id(app, "settings", "设置", true, None::<String>)?;
             let quit_i = MenuItem::with_id(app, "quit", "退出", true, None::<String>)?;
             let menu = Menu::with_items(app, &[&settings_i, &quit_i])?;
@@ -43,11 +38,19 @@ fn main() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .tooltip("SnapKit")
-                .on_menu_event(|app, event| match event.id.as_ref() {
+                .on_menu_event(move |app, event| match event.id.as_ref() {
                     "settings" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
+                        if app.get_webview_window("settings").is_none() {
+                            let _ = WebviewWindowBuilder::new(
+                                app,
+                                "settings",
+                                WebviewUrl::App("index.html?mode=settings".into()),
+                            )
+                            .title("SnapKit 设置")
+                            .inner_size(500.0, 400.0)
+                            .resizable(true)
+                            .devtools(true)
+                            .build();
                         }
                     }
                     "quit" => {
@@ -59,16 +62,27 @@ fn main() {
 
             let global_shortcut = app.global_shortcut();
             
+            eprintln!("[Rust] 开始注册快捷键...");
             let _ = global_shortcut.unregister(screenshot_shortcut);
 
-            let app_handle = app.handle().clone();
-            let _ = global_shortcut.on_shortcut(screenshot_shortcut, move |_app, _shortcut, event| {
+            let app_handle_clone = app_handle.clone();
+            match global_shortcut.on_shortcut(screenshot_shortcut, move |_app, shortcut, event| {
+                eprintln!("[Rust] 快捷键事件触发！shortcut={:?}, state={:?}", shortcut, event.state);
                 if event.state == ShortcutState::Pressed {
-                    let _ = app_handle.emit("global-shortcut-screenshot", ());
+                    eprintln!("[Rust] Alt+F3 被按下，准备打开截图窗口");
+                    if app_handle_clone.get_webview_window("screenshot_overlay").is_none() {
+                        eprintln!("[Rust] 截图窗口不存在，开始创建");
+                        if let Err(e) = screenshot::open_screenshot_window(app_handle_clone.clone(), false) {
+                            eprintln!("[Rust] 创建截图窗口失败: {}", e);
+                        }
+                    } else {
+                        eprintln!("[Rust] 截图窗口已存在");
+                    }
                 }
-            });
-
-            app.emit("app-ready", ()).ok();
+            }) {
+                Ok(_) => eprintln!("[Rust] Alt+F3 快捷键注册成功"),
+                Err(e) => eprintln!("[Rust] Alt+F3 快捷键注册失败: {}", e),
+            }
 
             Ok(())
         })

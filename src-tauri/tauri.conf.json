@@ -9,18 +9,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [
-      {
-        "title": "设置",
-        "label": "main",
-        "width": 500,
-        "height": 400,
-        "resizable": true,
-        "fullscreen": false,
-        "devtools": true,
-        "visible": false
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
     }

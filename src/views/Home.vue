@@ -35,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { useScreenshotStore } from '@/stores/screenshot'
 import { usePinWindowStore } from '@/stores/pinWindow'
 import { CanvasEditor } from '@/components/common'
@@ -43,7 +43,6 @@ import { AnnotationToolbar } from '@/components/annotation'
 import { PinWindow } from '@/components/pin'
 import { useHotkeys } from '@/composables/useHotkeys'
 import { invoke } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
 
 const screenshot = useScreenshotStore()
 const pinWindows = usePinWindowStore()
@@ -73,12 +72,6 @@ useHotkeys([
   { key: 'F3', alt: true, handler: () => handleCapture() },
   { key: 'F3', handler: () => handlePin() },
 ])
-
-onMounted(async () => {
-  await listen('global-shortcut-screenshot', async () => {
-    await handleCapture()
-  })
-})
 </script>
 
 <style scoped>

@@ -3,6 +3,9 @@
     <template v-if="isScreenshotMode">
       <ScreenshotPage @close="handleScreenshotClose" />
     </template>
+    <template v-else-if="isSettingsMode">
+      <Settings />
+    </template>
     <template v-else>
       <Home />
     </template>
@@ -12,33 +15,39 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import Home from '@/views/Home.vue'
+import Settings from '@/views/Settings.vue'
 import ScreenshotPage from '@/views/ScreenshotPage.vue'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 
 const isScreenshotMode = ref(false)
+const isSettingsMode = ref(false)
 
-const detectScreenshotMode = async () => {
-  console.log('[App] 开始检测截图模式...')
+const detectMode = async () => {
   const urlParams = new URLSearchParams(window.location.search)
-  console.log('[App] URL 参数:', urlParams.toString())
-  if (urlParams.get('mode') === 'screenshot') {
-    console.log('[App] 通过 URL 参数检测到截图模式')
+  
+  if (urlParams.get('mode') === 'screenshot' || urlParams.get('mode') === 'screenshot&copy=1') {
     isScreenshotMode.value = true
+    return
+  }
+  
+  if (urlParams.get('mode') === 'settings') {
+    isSettingsMode.value = true
     return
   }
   
   const webviewWindow = getCurrentWebviewWindow()
   const label = await webviewWindow.label
-  console.log('[App] 窗口标签:', label)
+  
   if (label === 'screenshot_overlay') {
-    console.log('[App] 通过窗口标签检测到截图模式')
     isScreenshotMode.value = true
     return
   }
   
-  console.log('[App] 检测到主应用模式')
-  isScreenshotMode.value = false
+  if (label === 'settings') {
+    isSettingsMode.value = true
+    return
+  }
 }
 
 function handleScreenshotClose() {
@@ -46,7 +55,7 @@ function handleScreenshotClose() {
 }
 
 onMounted(() => {
-  detectScreenshotMode()
+  detectMode()
 })
 </script>
 
