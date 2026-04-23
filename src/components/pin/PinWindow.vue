@@ -45,7 +45,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 
 const props = defineProps<{
-  imageSrc?: string
+  imageSrc?: string | null
   x?: number
   y?: number
   initialWidth?: number

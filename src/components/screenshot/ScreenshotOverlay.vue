@@ -38,7 +38,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useScreenshotStore } from '@/stores/screenshot'
-import Magnifier from './Magnifier.vue'
 
 interface Selection {
   x: number

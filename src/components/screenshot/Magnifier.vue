@@ -18,8 +18,6 @@ const props = defineProps<{
 }>()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
-const magnifierSize = 120
-const zoomLevel = 8
 
 const magnifierStyle = {
   left: `${props.x + 20}px`,
@@ -28,7 +26,7 @@ const magnifierStyle = {
 
 function drawPixelGrid() {
   if (!canvas.value) return
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.value.getContext('2d')
   if (!ctx) return
   
   ctx.fillStyle = '#1a1a1a'

@@ -9,7 +9,7 @@ use tauri::{
     tray::TrayIconBuilder,
     Emitter, Manager,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, Code, Modifiers};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, Code, Modifiers, ShortcutState};
 
 fn main() {
     tauri::Builder::default()
@@ -62,9 +62,10 @@ fn main() {
             let _ = global_shortcut.unregister(screenshot_shortcut);
 
             let app_handle = app.handle().clone();
-            let _ = global_shortcut.on_shortcut(screenshot_shortcut, move |_app, _shortcut, _event| {
-                eprintln!("[Rust] Global shortcut Alt+F3 triggered");
-                let _ = app_handle.emit("global-shortcut-screenshot", ());
+            let _ = global_shortcut.on_shortcut(screenshot_shortcut, move |_app, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    let _ = app_handle.emit("global-shortcut-screenshot", ());
+                }
             });
 
             app.emit("app-ready", ()).ok();

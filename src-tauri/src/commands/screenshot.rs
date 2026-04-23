@@ -245,10 +245,8 @@ pub fn close_screenshot_window(app_handle: tauri::AppHandle) -> Result<(), Strin
         let _ = window.close();
     }
     
-    if let Some(main) = app_handle.get_webview_window("main") {
-        let _ = main.show();
-        let _ = main.set_focus();
-    }
+    // 不再自动显示主窗口，主窗口保持隐藏状态
+    // 用户需要通过托盘菜单手动打开设置窗口
     
     Ok(())
 }
