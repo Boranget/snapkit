@@ -1,6 +1,7 @@
 use tauri::{path::BaseDirectory, AppHandle, Manager};
 use screenshots::Screen;
 use std::io::Read;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 #[tauri::command]
 pub fn screenshot(app: AppHandle) -> Result<String, String> {
@@ -56,7 +57,7 @@ pub fn screenshot(app: AppHandle) -> Result<String, String> {
         e.to_string()
     })?;
     
-    let base64_data = base64::encode(&buffer);
+    let base64_data = STANDARD.encode(&buffer);
     let data_url = format!("data:image/png;base64,{}", base64_data);
     
     eprintln!("[Rust] 截图成功，返回 base64 数据 URL，长度：{}", data_url.len());
