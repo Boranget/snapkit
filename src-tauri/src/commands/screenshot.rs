@@ -1,13 +1,28 @@
 use tauri::{path::BaseDirectory, AppHandle, Manager};
 use screenshots::Screen;
+use std::io::Read;
 
 #[tauri::command]
 pub fn screenshot(app: AppHandle) -> Result<String, String> {
     eprintln!("[Rust] screenshot 命令被调用");
+    
+    // 在截图前先隐藏截图窗口，避免截到自己
+    let mut screenshot_window_hidden = false;
+    if let Some(screenshot_win) = app.get_webview_window("screenshot_overlay") {
+        eprintln!("[Rust] 隐藏截图窗口");
+        if screenshot_win.hide().is_ok() {
+            screenshot_window_hidden = true;
+            // 给窗口一点时间完全隐藏
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    
     let monitors = Screen::all().map_err(|e| e.to_string())?;
     let primary = &monitors[0];
     
+    eprintln!("[Rust] 开始截图...");
     let image = primary.capture().map_err(|e| e.to_string())?;
+    eprintln!("[Rust] 截图完成，图片尺寸：{}x{}", image.width(), image.height());
     
     let file_path = app
         .path()
@@ -29,8 +44,32 @@ pub fn screenshot(app: AppHandle) -> Result<String, String> {
         e.to_string()
     })?;
     
-    eprintln!("[Rust] 截图成功，返回路径：{:?}", file_path);
-    Ok(file_path.to_string_lossy().to_string())
+    // 读取图片文件并转换为 base64
+    let mut file = std::fs::File::open(&file_path).map_err(|e| {
+        eprintln!("[Rust] 打开截图文件失败：{}", e);
+        e.to_string()
+    })?;
+    
+    let mut buffer = Vec::new();
+    file.read_to_end(&mut buffer).map_err(|e| {
+        eprintln!("[Rust] 读取截图文件失败：{}", e);
+        e.to_string()
+    })?;
+    
+    let base64_data = base64::encode(&buffer);
+    let data_url = format!("data:image/png;base64,{}", base64_data);
+    
+    eprintln!("[Rust] 截图成功，返回 base64 数据 URL，长度：{}", data_url.len());
+    
+    // 截图完成后重新显示截图窗口
+    if screenshot_window_hidden {
+        if let Some(screenshot_win) = app.get_webview_window("screenshot_overlay") {
+            eprintln!("[Rust] 重新显示截图窗口");
+            let _ = screenshot_win.show();
+        }
+    }
+    
+    Ok(data_url)
 }
 
 #[tauri::command]

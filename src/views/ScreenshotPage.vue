@@ -7,7 +7,7 @@
   >
     <img 
       v-if="screenshotPath" 
-      :src="convertFileSrc(screenshotPath)" 
+      :src="screenshotPath" 
       class="bg-image" 
       draggable="false"
       @load="onImageLoad"
@@ -38,9 +38,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { invoke } from '@tauri-apps/api/core'
-import { convertFileSrc } from '@tauri-apps/api/core'
-import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { invoke, convertFileSrc } from '@tauri-apps/api/core'
 
 interface Selection {
   x: number
@@ -60,7 +58,7 @@ const startPoint = ref({ x: 0, y: 0 })
 const endPoint = ref({ x: 0, y: 0 })
 const selection = ref<Selection | null>(null)
 const screenshotPath = ref('')
-const scaleFactor = ref(1)
+const imageLoaded = ref(false)
 
 const toolbarStyle = computed(() => {
   if (!selection.value) return {}
@@ -75,12 +73,12 @@ async function initScreenshot() {
   console.log('[ScreenshotPage] 开始初始化截图功能...')
   try {
     console.log('[ScreenshotPage] 调用后端 screenshot 命令...')
-    screenshotPath.value = await invoke<string>('screenshot')
-    console.log('[ScreenshotPage] 截图路径:', screenshotPath.value)
+    // 后端现在返回 base64 数据 URL
+    const dataUrl = await invoke<string>('screenshot')
+    console.log('[ScreenshotPage] 截图数据 URL 长度:', dataUrl.length)
     
-    const webviewWindow = getCurrentWebviewWindow()
-    scaleFactor.value = await webviewWindow.scaleFactor()
-    console.log('[ScreenshotPage] 缩放因子:', scaleFactor.value)
+    screenshotPath.value = dataUrl
+    imageLoaded.value = false
     console.log('[ScreenshotPage] 初始化完成')
   } catch (error) {
     console.error('[ScreenshotPage] 截图失败:', error)
@@ -88,13 +86,12 @@ async function initScreenshot() {
 }
 
 function onImageLoad() {
-  console.log('[ScreenshotPage] 截图图片加载成功，缩放因子:', scaleFactor.value)
+  console.log('[ScreenshotPage] 截图图片加载成功')
+  imageLoaded.value = true
 }
 
 function onImageError(error: Event) {
   console.error('[ScreenshotPage] 截图图片加载失败:', error)
-  console.error('[ScreenshotPage] 图片路径:', screenshotPath.value)
-  console.error('[ScreenshotPage] 转换后的 src:', convertFileSrc(screenshotPath.value))
 }
 
 function handleMouseDown(e: MouseEvent) {
@@ -172,11 +169,12 @@ function handleCancel() {
 
 function getPhysicalSelection(): Selection | null {
   if (!selection.value) return null
+  // 直接使用逻辑坐标，暂不乘以缩放因子
   return {
-    x: Math.floor(selection.value.x * scaleFactor.value),
-    y: Math.floor(selection.value.y * scaleFactor.value),
-    width: Math.floor(selection.value.width * scaleFactor.value),
-    height: Math.floor(selection.value.height * scaleFactor.value),
+    x: Math.floor(selection.value.x),
+    y: Math.floor(selection.value.y),
+    width: Math.floor(selection.value.width),
+    height: Math.floor(selection.value.height),
   }
 }
 
