@@ -238,6 +238,89 @@ pub fn screenshot_copy(app: AppHandle, x: u32, y: u32, width: u32, height: u32) 
 }
 
 #[tauri::command]
+pub fn capture_region_and_copy(
+    app: AppHandle,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    screen_id: u32
+) -> Result<(), String> {
+    eprintln!("=============================");
+    eprintln!("[Rust] ===== capture_region_and_copy 命令被调用 =====");
+    eprintln!("[Rust] 参数：x={}, y={}, width={}, height={}, screen_id={}", x, y, width, height, screen_id);
+    
+    let mut screenshot_window_hidden = false;
+    if let Some(screenshot_win) = app.get_webview_window("screenshot_overlay") {
+        eprintln!("[Rust] 找到截图窗口，尝试隐藏...");
+        if screenshot_win.hide().is_ok() {
+            screenshot_window_hidden = true;
+            eprintln!("[Rust] 截图窗口已隐藏");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        } else {
+            eprintln!("[Rust] 隐藏截图窗口失败");
+        }
+    } else {
+        eprintln!("[Rust] 未找到截图窗口");
+    }
+    
+    eprintln!("[Rust] 获取屏幕列表...");
+    let screens = Screen::all().map_err(|e| {
+        eprintln!("[Rust] 获取屏幕列表失败：{}", e);
+        e.to_string()
+    })?;
+    eprintln!("[Rust] 找到 {} 个屏幕", screens.len());
+    
+    let screen = screens.get(screen_id as usize).ok_or_else(|| {
+        eprintln!("[Rust] 屏幕 ID {} 不存在", screen_id);
+        "Screen not found"
+    })?;
+    eprintln!("[Rust] 选中屏幕：{:?}", screen.display_info);
+    
+    eprintln!("[Rust] 开始捕获区域 ({}, {}, {}x{})...", x, y, width, height);
+    let image = screen.capture_area(x, y, width, height).map_err(|e| {
+        eprintln!("[Rust] 捕获区域失败：{}", e);
+        e.to_string()
+    })?;
+    eprintln!("[Rust] ✓ 区域截图完成，尺寸：{}x{}", image.width(), image.height());
+    
+    eprintln!("[Rust] 转换图片数据为 RGBA 格式...");
+    let img_data = ImageData {
+        width: width as usize,
+        height: height as usize,
+        bytes: std::borrow::Cow::Owned(image.to_vec()),
+    };
+    eprintln!("[Rust] 图片数据大小：{} bytes", img_data.bytes.len());
+    
+    eprintln!("[Rust] 打开剪贴板...");
+    let mut clipboard = Clipboard::new().map_err(|e| {
+        eprintln!("[Rust] 打开剪贴板失败：{}", e);
+        e.to_string()
+    })?;
+    eprintln!("[Rust] ✓ 剪贴板已打开");
+    
+    eprintln!("[Rust] 设置剪贴板图片...");
+    clipboard.set_image(img_data).map_err(|e| {
+        eprintln!("[Rust] 设置剪贴板图片失败：{}", e);
+        e.to_string()
+    })?;
+    eprintln!("[Rust] ✓ 图片已成功复制到剪贴板");
+    
+    if screenshot_window_hidden {
+        if let Some(screenshot_win) = app.get_webview_window("screenshot_overlay") {
+            eprintln!("[Rust] 重新显示截图窗口...");
+            let _ = screenshot_win.show();
+            eprintln!("[Rust] ✓ 截图窗口已重新显示");
+        }
+    }
+    
+    eprintln!("[Rust] ===== capture_region_and_copy 完成 =====");
+    eprintln!("=============================");
+    
+    Ok(())
+}
+
+#[tauri::command]
 pub fn open_screenshot_window(app_handle: tauri::AppHandle, copy_mode: bool) -> Result<(), String> {
     use tauri::{WebviewUrl, WebviewWindowBuilder};
     

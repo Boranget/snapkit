@@ -18,8 +18,8 @@
         <button class="control-btn" @click="flipHorizontal" title="水平翻转 (3)">↔</button>
         <button class="control-btn" @click="flipVertical" title="垂直翻转 (4)">↕</button>
         <div class="control-divider"></div>
-        <button class="control-btn" @click="opacity -= 10" title="降低透明度">🔽</button>
-        <button class="control-btn" @click="opacity += 10" title="增加透明度">🔼</button>
+        <button class="control-btn" @click="decreaseOpacity" title="降低透明度">🔽</button>
+        <button class="control-btn" @click="increaseOpacity" title="增加透明度">🔼</button>
         <div class="control-divider"></div>
         <button class="control-btn" @click="toggleClickThrough" :class="{ active: clickThrough }" title="鼠标穿透">🖱️</button>
         <button class="control-btn" @click="minimize" title="缩略图模式">📋</button>
@@ -134,6 +134,14 @@ function flipVertical() {
 
 function toggleClickThrough() {
   clickThrough.value = !clickThrough.value
+}
+
+function decreaseOpacity() {
+  opacity.value = Math.max(0, opacity.value - 10)
+}
+
+function increaseOpacity() {
+  opacity.value = Math.min(100, opacity.value + 10)
 }
 
 function minimize() {

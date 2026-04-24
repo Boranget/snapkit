@@ -15,8 +15,8 @@
     />
     <canvas ref="maskCanvas" class="mask-canvas"></canvas>
     
-    <div v-if="!copyMode && isSelectionDone && selection" class="toolbar" :style="toolbarStyle">
-      <button class="tool-btn" @click.stop="handleCopy" title="复制到剪贴板 (Ctrl+C)">
+    <div v-if="!copyMode && isSelectionDone && selection" class="toolbar" :style="toolbarStyle" @mousedown.stop @mouseup.stop>
+      <button class="tool-btn" @click.stop="handleCopyClick" title="复制到剪贴板 (Ctrl+C)">
         📋 复制
       </button>
       <button class="tool-btn" @click.stop="handleSave" title="保存 (Ctrl+S)">
@@ -32,6 +32,10 @@
       <button class="tool-btn" @click.stop="handleCancel" title="取消 (Esc)">
         ✕ 取消
       </button>
+    </div>
+
+    <div v-if="showSuccessToast" class="success-toast">
+      ✓ 已复制到剪贴板
     </div>
   </div>
 </template>
@@ -60,10 +64,18 @@ const selection = ref<Selection | null>(null)
 const screenshotPath = ref('')
 const imageLoaded = ref(false)
 const copyMode = ref(false)
+const showSuccessToast = ref(false)
 
 const toolbarStyle = computed(() => {
   if (!selection.value) return {}
   const top = selection.value.y + selection.value.height + 60
+  const shouldShow = !copyMode.value && isSelectionDone.value && selection.value
+  console.log('[ScreenshotPage] 工具栏渲染状态:', {
+    shouldShow,
+    copyMode: copyMode.value,
+    isSelectionDone: isSelectionDone.value,
+    selection: selection.value,
+  })
   return {
     left: `${selection.value.x}px`,
     top: `${Math.min(top, window.innerHeight - 60)}px`,
@@ -125,14 +137,25 @@ function handleMouseMove(e: MouseEvent) {
 
 function handleMouseUp(e: MouseEvent) {
   e.stopPropagation()
+  console.log('[ScreenshotPage] handleMouseUp 被调用', {
+    isSelecting: isSelecting.value,
+    selection: selection.value,
+  })
   if (!isSelecting.value) return
   isSelecting.value = false
   if (selection.value && selection.value.width > 5 && selection.value.height > 5) {
     isSelectionDone.value = true
+    console.log('[ScreenshotPage] 选区完成，工具栏应该显示', {
+      isSelectionDone: isSelectionDone.value,
+      copyMode: copyMode.value,
+      selection: selection.value,
+    })
     
     if (copyMode.value) {
       handleCopy()
     }
+  } else {
+    console.log('[ScreenshotPage] 选区太小或无效', selection.value)
   }
 }
 
@@ -186,19 +209,41 @@ function getPhysicalSelection(): Selection | null {
 }
 
 async function handleCopy() {
+  console.log('[ScreenshotPage] 复制按钮被点击')
   const physical = getPhysicalSelection()
-  if (!physical) return
+  if (!physical) {
+    console.error('[ScreenshotPage] 没有有效的选区')
+    return
+  }
+  console.log('[ScreenshotPage] ===== 开始复制流程 =====')
+  console.log('[ScreenshotPage] 选区参数:', physical)
   try {
-    await invoke('screenshot_copy', {
+    console.log('[ScreenshotPage] 调用 capture_region_and_copy 命令...')
+    await invoke('capture_region_and_copy', {
       x: physical.x,
       y: physical.y,
       width: physical.width,
       height: physical.height,
+      screenId: 0,
     })
-    handleCancel()
+    console.log('[ScreenshotPage] ✓ 命令执行成功，准备显示提示...')
+    showSuccessToast.value = true
+    console.log('[ScreenshotPage] ✓ Toast 已显示')
+    setTimeout(async () => {
+      console.log('[ScreenshotPage] 准备关闭截图窗口...')
+      await invoke('close_screenshot_window')
+      console.log('[ScreenshotPage] ✓ 窗口关闭命令已发送')
+    }, 300)
   } catch (error) {
-    console.error('Copy failed:', error)
+    console.error('[ScreenshotPage] ✗ 复制失败:', error)
+    alert('复制失败：' + JSON.stringify(error))
   }
+}
+
+function handleCopyClick(e: MouseEvent) {
+  console.log('[ScreenshotPage] ===== 按钮点击事件触发 =====')
+  console.log('[ScreenshotPage] 点击事件：', e)
+  handleCopy()
 }
 
 async function handleSave() {
@@ -335,5 +380,31 @@ onBeforeUnmount(() => {
   width: 1px;
   height: 32px;
   background: rgba(255, 255, 255, 0.2);
+}
+
+.success-toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 16px 32px;
+  background: rgba(0, 0, 0, 0.85);
+  color: #4ade80;
+  font-size: 18px;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  z-index: 10001;
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -60%);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
 }
 </style>
