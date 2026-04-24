@@ -89,9 +89,9 @@ async function initScreenshot() {
     copyMode.value = urlParams.get('copy') === '1'
     console.log('[ScreenshotPage] copyMode:', copyMode.value)
 
-    console.log('[ScreenshotPage] 调用后端 capture_screen 命令...')
-    const result = await invoke<{ success: boolean; path: string; base64_data: string; width: number; height: number }>('capture_screen')
-    console.log('[ScreenshotPage] 截图成功，尺寸:', `${result.width}x${result.height}`, 'base64长度:', result.base64_data?.length)
+    console.log('[ScreenshotPage] 调用后端 get_screenshot_data 命令...')
+    const result = await invoke<{ success: boolean; path: string; base64_data: string; width: number; height: number }>('get_screenshot_data')
+    console.log('[ScreenshotPage] 截图成功，尺寸:', `${result.width}x${result.height}`, 'base64 长度:', result.base64_data?.length)
     
     screenshotPath.value = result.base64_data || ''
     imageLoaded.value = false

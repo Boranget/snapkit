@@ -3,7 +3,8 @@ use screenshots::Screen;
 use arboard::{Clipboard, ImageData};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::io::Read;
-use crate::core::{ScreenInfo, CaptureResult};
+use crate::core::{ScreenInfo, CaptureResult, ScreenshotState};
+use std::sync::Mutex;
 
 #[tauri::command]
 pub fn list_screens() -> Result<Vec<ScreenInfo>, String> {
@@ -185,12 +186,18 @@ pub fn screenshot_crop(
     width: u32,
     height: u32,
 ) -> Result<String, String> {
-    let file_path = app
-        .path()
-        .resolve("temp_screenshot.png", BaseDirectory::AppData)
-        .map_err(|e| e.to_string())?;
+    // 从状态管理获取原始截图数据
+    let state = app.state::<Mutex<ScreenshotState>>();
+    let state_guard = state.lock().map_err(|e| format!("Lock failed: {}", e))?;
     
-    let image = image::open(&file_path).map_err(|e| e.to_string())?;
+    let image_bytes = state_guard.image_data.as_ref()
+        .ok_or_else(|| "No screenshot data available".to_string())?;
+    
+    // 从字节加载图片
+    use std::io::Cursor;
+    let image = image::load_from_memory(image_bytes).map_err(|e| e.to_string())?;
+    
+    // 裁剪指定区域
     let cropped = image.crop_imm(x, y, width, height);
     
     let timestamp = std::time::SystemTime::now()
@@ -208,19 +215,22 @@ pub fn screenshot_crop(
     let save_path = save_dir.join(format!("{}.png", timestamp));
     cropped.save(&save_path).map_err(|e| e.to_string())?;
     
-    let _ = std::fs::remove_file(&file_path);
-    
     Ok(save_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
 pub fn screenshot_copy(app: AppHandle, x: u32, y: u32, width: u32, height: u32) -> Result<(), String> {
-    let file_path = app
-        .path()
-        .resolve("temp_screenshot.png", BaseDirectory::AppData)
-        .map_err(|e| e.to_string())?;
+    // 从状态管理获取原始截图数据
+    let state = app.state::<Mutex<ScreenshotState>>();
+    let state_guard = state.lock().map_err(|e| format!("Lock failed: {}", e))?;
     
-    let image = image::open(&file_path).map_err(|e| e.to_string())?;
+    let image_bytes = state_guard.image_data.as_ref()
+        .ok_or_else(|| "No screenshot data available".to_string())?;
+    
+    // 从字节加载图片
+    let image = image::load_from_memory(image_bytes).map_err(|e| e.to_string())?;
+    
+    // 裁剪指定区域
     let cropped = image.crop_imm(x, y, width, height);
     let rgba = cropped.to_rgba8();
     
@@ -258,31 +268,38 @@ pub fn capture_region_and_copy(
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     
-    eprintln!("[Rust] 获取屏幕列表...");
-    let screens = Screen::all().map_err(|e| {
-        eprintln!("[Rust] 获取屏幕列表失败：{}", e);
+    // 从状态管理获取原始截图数据
+    eprintln!("[Rust] 从状态管理获取原始截图数据...");
+    let state = app.state::<Mutex<ScreenshotState>>();
+    let state_guard = state.lock().map_err(|e| format!("Lock failed: {}", e))?;
+    
+    let image_bytes = state_guard.image_data.as_ref()
+        .ok_or_else(|| {
+            eprintln!("[Rust] 状态管理中无截图数据");
+            "No screenshot data available".to_string()
+        })?;
+    
+    eprintln!("[Rust] 原始截图数据大小：{} bytes", image_bytes.len());
+    
+    // 从字节加载图片
+    let image = image::load_from_memory(image_bytes).map_err(|e| {
+        eprintln!("[Rust] 加载图片失败：{}", e);
         e.to_string()
     })?;
-    eprintln!("[Rust] 找到 {} 个屏幕", screens.len());
     
-    let screen = screens.get(screen_id as usize).ok_or_else(|| {
-        eprintln!("[Rust] 屏幕 ID {} 不存在", screen_id);
-        "Screen not found"
-    })?;
-    eprintln!("[Rust] 选中屏幕：{:?}", screen.display_info);
+    eprintln!("[Rust] 原始图片尺寸：{}x{}", image.width(), image.height());
     
-    eprintln!("[Rust] 开始捕获区域 ({}, {}, {}x{})...", x, y, width, height);
-    let image = screen.capture_area(x, y, width, height).map_err(|e| {
-        eprintln!("[Rust] 捕获区域失败：{}", e);
-        e.to_string()
-    })?;
-    eprintln!("[Rust] ✓ 区域截图完成，尺寸：{}x{}", image.width(), image.height());
+    // 裁剪指定区域
+    eprintln!("[Rust] 开始裁剪区域 ({}, {}, {}x{})...", x, y, width, height);
+    let cropped = image.crop_imm(x as u32, y as u32, width, height);
+    eprintln!("[Rust] ✓ 裁剪完成，尺寸：{}x{}", cropped.width(), cropped.height());
     
     eprintln!("[Rust] 转换图片数据为 RGBA 格式...");
+    let rgba = cropped.to_rgba8();
     let img_data = ImageData {
         width: width as usize,
         height: height as usize,
-        bytes: std::borrow::Cow::Owned(image.to_vec()),
+        bytes: std::borrow::Cow::Owned(rgba.to_vec()),
     };
     eprintln!("[Rust] 图片数据大小：{} bytes", img_data.bytes.len());
     
@@ -363,6 +380,34 @@ pub fn close_screenshot_window(app_handle: tauri::AppHandle) -> Result<(), Strin
 }
 
 #[tauri::command]
+pub fn get_screenshot_data(app_handle: tauri::AppHandle) -> Result<CaptureResult, String> {
+    eprintln!("[Rust] get_screenshot_data 被调用");
+    
+    let state = app_handle.state::<Mutex<ScreenshotState>>();
+    let state_guard = state.lock().map_err(|e| format!("Lock failed: {}", e))?;
+    
+    match &state_guard.image_data {
+        Some(bytes) => {
+            let base64_data = STANDARD.encode(bytes);
+            eprintln!("[Rust] 从状态管理获取截图数据，base64 长度：{}", base64_data.len());
+            
+            Ok(CaptureResult {
+                success: true,
+                path: None,
+                base64_data: Some(format!("data:image/png;base64,{}", base64_data)),
+                error: None,
+                width: state_guard.width,
+                height: state_guard.height,
+            })
+        }
+        None => {
+            eprintln!("[Rust] 状态管理中无截图数据");
+            Err("No screenshot data available".to_string())
+        }
+    }
+}
+
+#[tauri::command]
 pub fn capture_screen_and_open_window(app_handle: tauri::AppHandle) -> Result<(), String> {
     eprintln!("[Rust] capture_screen_and_open_window 被调用");
     
@@ -377,24 +422,41 @@ pub fn capture_screen_and_open_window(app_handle: tauri::AppHandle) -> Result<()
     
     eprintln!("[Rust] 开始全屏截图...");
     let image = primary.capture().map_err(|e| e.to_string())?;
-    eprintln!("[Rust] 截图完成，图片尺寸：{}x{}", image.width(), image.height());
+    let img_width = image.width();
+    let img_height = image.height();
+    eprintln!("[Rust] 截图完成，图片尺寸：{}x{}", img_width, img_height);
     
-    let file_path = app_handle
-        .path()
-        .resolve("temp_screenshot.png", BaseDirectory::AppData)
-        .map_err(|e| e.to_string())?;
+    // 将图片数据保存到内存中，而不是磁盘
+    let mut image_bytes = Vec::new();
+    // 使用 screenshots crate 提供的 image 模块中的格式
+    use screenshots::image::ImageFormat;
+    image.write_to(&mut std::io::Cursor::new(&mut image_bytes), ImageFormat::Png)
+        .map_err(|e| {
+            eprintln!("[Rust] 编码图片失败：{}", e);
+            e.to_string()
+        })?;
     
-    if let Some(parent) = file_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    eprintln!("[Rust] 图片编码完成，字节数：{}", image_bytes.len());
+    
+    // 更新状态管理中的截图数据
+    let screenshot_state = ScreenshotState {
+        image_data: Some(image_bytes),
+        width: img_width,
+        height: img_height,
+    };
+    
+    // 如果状态已存在，更新它；否则创建新状态
+    if app_handle.try_state::<Mutex<ScreenshotState>>().is_some() {
+        let state = app_handle.state::<Mutex<ScreenshotState>>();
+        let mut state_guard = state.lock().map_err(|e| format!("Lock failed: {}", e))?;
+        *state_guard = screenshot_state;
+        eprintln!("[Rust] 已更新状态管理中的截图数据");
+    } else {
+        app_handle.manage(Mutex::new(screenshot_state));
+        eprintln!("[Rust] 已创建状态管理");
     }
     
-    image.save(&file_path).map_err(|e| {
-        eprintln!("[Rust] 保存截图失败：{}", e);
-        e.to_string()
-    })?;
-    
-    eprintln!("[Rust] 截图已保存到: {:?}", file_path);
-    
+    // 打开截图窗口
     open_screenshot_window(app_handle.clone(), false)?;
     
     eprintln!("[Rust] 截图窗口已打开");

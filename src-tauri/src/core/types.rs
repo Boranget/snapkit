@@ -19,3 +19,26 @@ pub struct CaptureResult {
     pub width: u32,
     pub height: u32,
 }
+
+#[derive(Debug, Clone)]
+pub struct ScreenshotState {
+    pub image_data: Option<Vec<u8>>,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl ScreenshotState {
+    pub fn new() -> Self {
+        Self {
+            image_data: None,
+            width: 0,
+            height: 0,
+        }
+    }
+}
+
+impl Default for ScreenshotState {
+    fn default() -> Self {
+        Self::new()
+    }
+}

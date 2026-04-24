@@ -4,6 +4,7 @@ use snapkit_lib::commands::app;
 use snapkit_lib::commands::clipboard;
 use snapkit_lib::commands::screenshot;
 use snapkit_lib::services::config;
+use snapkit_lib::core::ScreenshotState;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
@@ -11,6 +12,7 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, Code, Modifiers, ShortcutState};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 static SHOULD_EXIT: AtomicBool = AtomicBool::new(false);
 
@@ -26,6 +28,9 @@ fn main() {
         .setup(|app| {
             println!("SnapKit initialized");
             let _config = config::load_config();
+            
+            // 初始化截图状态管理
+            app.manage(Mutex::new(ScreenshotState::new()));
 
             let screenshot_shortcut = Shortcut::new(Some(Modifiers::ALT), Code::F3);
 
@@ -99,6 +104,7 @@ fn main() {
             screenshot::open_screenshot_window,
             screenshot::close_screenshot_window,
             screenshot::capture_screen_and_open_window,
+            screenshot::get_screenshot_data,
             clipboard::copy_text_to_clipboard,
             clipboard::get_clipboard_text,
             app::greet,
