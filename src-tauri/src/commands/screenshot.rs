@@ -348,19 +348,25 @@ pub fn open_screenshot_window(app_handle: tauri::AppHandle, copy_mode: bool) -> 
     .decorations(false)
     .always_on_top(true)
     .focused(true)
+    .visible(false)
     .devtools(true);
     
     match builder.build() {
         Ok(win) => {
             eprintln!("[Rust] 截图窗口创建成功！窗口标签：{}", win.label());
-            #[cfg(debug_assertions)]
-            {
-                let win_clone = win.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(500));
+            
+            let win_clone = win.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                
+                let _ = win_clone.set_focus();
+                
+                #[cfg(debug_assertions)]
+                {
                     let _ = win_clone.open_devtools();
-                });
-            }
+                }
+            });
+            
             Ok(())
         }
         Err(e) => {
@@ -374,6 +380,21 @@ pub fn open_screenshot_window(app_handle: tauri::AppHandle, copy_mode: bool) -> 
 pub fn close_screenshot_window(app_handle: tauri::AppHandle) -> Result<(), String> {
     if let Some(window) = app_handle.get_webview_window("screenshot_overlay") {
         let _ = window.close();
+    }
+    
+    Ok(())
+}
+
+#[tauri::command]
+pub fn show_screenshot_window(app_handle: tauri::AppHandle) -> Result<(), String> {
+    eprintln!("[Rust] show_screenshot_window 被调用，显示截图窗口");
+    
+    if let Some(window) = app_handle.get_webview_window("screenshot_overlay") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        eprintln!("[Rust] 截图窗口已显示并聚焦");
+    } else {
+        eprintln!("[Rust] 未找到截图窗口");
     }
     
     Ok(())

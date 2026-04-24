@@ -103,6 +103,7 @@ fn main() {
             screenshot::capture_region_and_copy,
             screenshot::open_screenshot_window,
             screenshot::close_screenshot_window,
+            screenshot::show_screenshot_window,
             screenshot::capture_screen_and_open_window,
             screenshot::get_screenshot_data,
             clipboard::copy_text_to_clipboard,

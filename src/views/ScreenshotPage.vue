@@ -104,6 +104,14 @@ async function initScreenshot() {
 function onImageLoad() {
   console.log('[ScreenshotPage] 截图图片加载成功')
   imageLoaded.value = true
+  
+  invoke('show_screenshot_window')
+    .then(() => {
+      console.log('[ScreenshotPage] 窗口已显示')
+    })
+    .catch(err => {
+      console.error('[ScreenshotPage] 显示窗口失败:', err)
+    })
 }
 
 function onImageError(error: Event) {
@@ -316,7 +324,7 @@ onBeforeUnmount(() => {
   z-index: 9999;
   cursor: crosshair;
   overflow: hidden;
-  background: #1a1a1a;
+  background: #000;
 }
 
 .bg-image {
