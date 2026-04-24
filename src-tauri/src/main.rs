@@ -10,6 +10,9 @@ use tauri::{
     Manager, WebviewUrl, WebviewWindowBuilder,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, Code, Modifiers, ShortcutState};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static SHOULD_EXIT: AtomicBool = AtomicBool::new(false);
 
 fn main() {
     tauri::Builder::default()
@@ -57,6 +60,7 @@ fn main() {
                         }
                     }
                     "quit" => {
+                        SHOULD_EXIT.store(true, Ordering::SeqCst);
                         app.exit(0);
                     }
                     _ => {}
@@ -85,7 +89,9 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            screenshot::screenshot,
+            screenshot::capture_screen,
+            screenshot::capture_region,
+            screenshot::list_screens,
             screenshot::screenshot_and_copy,
             screenshot::screenshot_crop,
             screenshot::screenshot_copy,
@@ -93,6 +99,7 @@ fn main() {
             screenshot::close_screenshot_window,
             screenshot::capture_screen_and_open_window,
             clipboard::copy_text_to_clipboard,
+            clipboard::get_clipboard_text,
             app::greet,
             app::get_app_info,
             config::load_config,
@@ -102,7 +109,9 @@ fn main() {
         .expect("error while running tauri application")
         .run(|_app_handle, event| match event {
             tauri::RunEvent::ExitRequested { api, .. } => {
-                api.prevent_exit();
+                if !SHOULD_EXIT.load(Ordering::SeqCst) {
+                    api.prevent_exit();
+                }
             }
             _ => {}
         });

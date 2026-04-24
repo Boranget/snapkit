@@ -1,6 +1,8 @@
 use screenshots::Screen;
 use std::fs;
+use std::io::Read;
 use std::path::PathBuf;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use crate::core::ScreenInfo;
 use crate::core::CaptureResult;
@@ -37,9 +39,15 @@ pub fn capture_screen_internal() -> Result<CaptureResult, String> {
     
     image.save(&path).map_err(|e| e.to_string())?;
     
+    let mut file = fs::File::open(&path).map_err(|e| e.to_string())?;
+    let mut buffer = Vec::new();
+    file.read_to_end(&mut buffer).map_err(|e| e.to_string())?;
+    let base64_data = STANDARD.encode(&buffer);
+    
     Ok(CaptureResult {
         success: true,
         path: Some(path.to_string_lossy().to_string()),
+        base64_data: Some(format!("data:image/png;base64,{}", base64_data)),
         error: None,
         width,
         height,
@@ -60,9 +68,15 @@ pub fn capture_region_internal(x: i32, y: i32, width: u32, height: u32, screen_i
     
     image.save(&path).map_err(|e| e.to_string())?;
     
+    let mut file = fs::File::open(&path).map_err(|e| e.to_string())?;
+    let mut buffer = Vec::new();
+    file.read_to_end(&mut buffer).map_err(|e| e.to_string())?;
+    let base64_data = STANDARD.encode(&buffer);
+    
     Ok(CaptureResult {
         success: true,
         path: Some(path.to_string_lossy().to_string()),
+        base64_data: Some(format!("data:image/png;base64,{}", base64_data)),
         error: None,
         width: img_width,
         height: img_height,

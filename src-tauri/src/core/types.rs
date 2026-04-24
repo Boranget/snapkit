@@ -14,6 +14,7 @@ pub struct ScreenInfo {
 pub struct CaptureResult {
     pub success: bool,
     pub path: Option<String>,
+    pub base64_data: Option<String>,
     pub error: Option<String>,
     pub width: u32,
     pub height: u32,

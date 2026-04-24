@@ -1,12 +1,72 @@
 use tauri::{path::BaseDirectory, AppHandle, Manager};
 use screenshots::Screen;
-use std::io::Read;
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use arboard::{Clipboard, ImageData};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use std::io::Read;
+use crate::core::{ScreenInfo, CaptureResult};
 
 #[tauri::command]
-pub fn screenshot(app: AppHandle) -> Result<String, String> {
-    eprintln!("[Rust] screenshot 命令被调用");
+pub fn list_screens() -> Result<Vec<ScreenInfo>, String> {
+    eprintln!("[Rust] list_screens 命令被调用");
+    let screens = Screen::all().map_err(|e| e.to_string())?;
+    let mut result = Vec::new();
+    
+    for (i, screen) in screens.iter().enumerate() {
+        result.push(ScreenInfo {
+            id: i as u32,
+            name: format!("Screen {}", i + 1),
+            width: screen.display_info.width,
+            height: screen.display_info.height,
+            x: screen.display_info.x,
+            y: screen.display_info.y,
+        });
+    }
+    
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn capture_region(app: AppHandle, x: i32, y: i32, width: u32, height: u32, screen_id: u32) -> Result<CaptureResult, String> {
+    eprintln!("[Rust] capture_region 命令被调用: ({}, {}, {}x{})", x, y, width, height);
+    
+    let screens = Screen::all().map_err(|e| e.to_string())?;
+    let screen = screens.get(screen_id as usize).ok_or("Screen not found")?;
+    
+    let image = screen.capture_area(x, y, width, height).map_err(|e| e.to_string())?;
+    let img_width = image.width();
+    let img_height = image.height();
+    
+    let file_path = app
+        .path()
+        .resolve("temp_screenshot.png", BaseDirectory::AppData)
+        .map_err(|e| e.to_string())?;
+    
+    if let Some(parent) = file_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    
+    image.save(&file_path).map_err(|e| e.to_string())?;
+    
+    let mut file = std::fs::File::open(&file_path).map_err(|e| e.to_string())?;
+    let mut buffer = Vec::new();
+    file.read_to_end(&mut buffer).map_err(|e| e.to_string())?;
+    let base64_data = STANDARD.encode(&buffer);
+    
+    eprintln!("[Rust] 区域截图完成，已保存到: {:?}", file_path);
+    
+    Ok(CaptureResult {
+        success: true,
+        path: Some(file_path.to_string_lossy().to_string()),
+        base64_data: Some(format!("data:image/png;base64,{}", base64_data)),
+        error: None,
+        width: img_width,
+        height: img_height,
+    })
+}
+
+#[tauri::command]
+pub fn capture_screen(app: AppHandle) -> Result<CaptureResult, String> {
+    eprintln!("[Rust] capture_screen 命令被调用");
     
     let mut screenshot_window_hidden = false;
     if let Some(screenshot_win) = app.get_webview_window("screenshot_overlay") {
@@ -43,21 +103,16 @@ pub fn screenshot(app: AppHandle) -> Result<String, String> {
         e.to_string()
     })?;
     
-    let mut file = std::fs::File::open(&file_path).map_err(|e| {
-        eprintln!("[Rust] 打开截图文件失败：{}", e);
-        e.to_string()
-    })?;
+    let path = file_path.to_string_lossy().to_string();
+    let img_width = image.width();
+    let img_height = image.height();
     
+    let mut file = std::fs::File::open(&file_path).map_err(|e| e.to_string())?;
     let mut buffer = Vec::new();
-    file.read_to_end(&mut buffer).map_err(|e| {
-        eprintln!("[Rust] 读取截图文件失败：{}", e);
-        e.to_string()
-    })?;
-    
+    file.read_to_end(&mut buffer).map_err(|e| e.to_string())?;
     let base64_data = STANDARD.encode(&buffer);
-    let data_url = format!("data:image/png;base64,{}", base64_data);
     
-    eprintln!("[Rust] 截图成功，返回 base64 数据 URL，长度：{}", data_url.len());
+    eprintln!("[Rust] 截图成功，base64 数据长度：{}", base64_data.len());
     
     if screenshot_window_hidden {
         if let Some(screenshot_win) = app.get_webview_window("screenshot_overlay") {
@@ -66,7 +121,14 @@ pub fn screenshot(app: AppHandle) -> Result<String, String> {
         }
     }
     
-    Ok(data_url)
+    Ok(CaptureResult {
+        success: true,
+        path: Some(path),
+        base64_data: Some(format!("data:image/png;base64,{}", base64_data)),
+        error: None,
+        width: img_width,
+        height: img_height,
+    })
 }
 
 #[tauri::command]
