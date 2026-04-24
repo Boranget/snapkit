@@ -250,18 +250,12 @@ pub fn capture_region_and_copy(
     eprintln!("[Rust] ===== capture_region_and_copy 命令被调用 =====");
     eprintln!("[Rust] 参数：x={}, y={}, width={}, height={}, screen_id={}", x, y, width, height, screen_id);
     
-    let mut screenshot_window_hidden = false;
+    // 隐藏截图窗口
     if let Some(screenshot_win) = app.get_webview_window("screenshot_overlay") {
-        eprintln!("[Rust] 找到截图窗口，尝试隐藏...");
-        if screenshot_win.hide().is_ok() {
-            screenshot_window_hidden = true;
-            eprintln!("[Rust] 截图窗口已隐藏");
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        } else {
-            eprintln!("[Rust] 隐藏截图窗口失败");
-        }
-    } else {
-        eprintln!("[Rust] 未找到截图窗口");
+        eprintln!("[Rust] 找到截图窗口，隐藏...");
+        let _ = screenshot_win.hide();
+        eprintln!("[Rust] 截图窗口已隐藏");
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
     
     eprintln!("[Rust] 获取屏幕列表...");
