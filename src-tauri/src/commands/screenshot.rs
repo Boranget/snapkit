@@ -306,14 +306,6 @@ pub fn capture_region_and_copy(
     })?;
     eprintln!("[Rust] ✓ 图片已成功复制到剪贴板");
     
-    if screenshot_window_hidden {
-        if let Some(screenshot_win) = app.get_webview_window("screenshot_overlay") {
-            eprintln!("[Rust] 重新显示截图窗口...");
-            let _ = screenshot_win.show();
-            eprintln!("[Rust] ✓ 截图窗口已重新显示");
-        }
-    }
-    
     eprintln!("[Rust] ===== capture_region_and_copy 完成 =====");
     eprintln!("=============================");
     
