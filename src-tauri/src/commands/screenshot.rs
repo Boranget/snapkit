@@ -230,3 +230,42 @@ pub fn close_screenshot_window(app_handle: tauri::AppHandle) -> Result<(), Strin
     
     Ok(())
 }
+
+#[tauri::command]
+pub fn capture_screen_and_open_window(app_handle: tauri::AppHandle) -> Result<(), String> {
+    eprintln!("[Rust] capture_screen_and_open_window 被调用");
+    
+    if let Some(existing) = app_handle.get_webview_window("screenshot_overlay") {
+        eprintln!("[Rust] 检测到已有截图窗口，先销毁");
+        let _ = existing.close();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    
+    let monitors = Screen::all().map_err(|e| e.to_string())?;
+    let primary = &monitors[0];
+    
+    eprintln!("[Rust] 开始全屏截图...");
+    let image = primary.capture().map_err(|e| e.to_string())?;
+    eprintln!("[Rust] 截图完成，图片尺寸：{}x{}", image.width(), image.height());
+    
+    let file_path = app_handle
+        .path()
+        .resolve("temp_screenshot.png", BaseDirectory::AppData)
+        .map_err(|e| e.to_string())?;
+    
+    if let Some(parent) = file_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    
+    image.save(&file_path).map_err(|e| {
+        eprintln!("[Rust] 保存截图失败：{}", e);
+        e.to_string()
+    })?;
+    
+    eprintln!("[Rust] 截图已保存到: {:?}", file_path);
+    
+    open_screenshot_window(app_handle.clone(), false)?;
+    
+    eprintln!("[Rust] 截图窗口已打开");
+    Ok(())
+}

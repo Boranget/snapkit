@@ -15,7 +15,10 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .on_window_event(|_window, _event| {
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                eprintln!("[Rust] 窗口 '{}' 已销毁，托盘仍存在", window.label());
+            }
         })
         .setup(|app| {
             println!("SnapKit initialized");
@@ -69,14 +72,9 @@ fn main() {
             match global_shortcut.on_shortcut(screenshot_shortcut, move |_app, shortcut, event| {
                 eprintln!("[Rust] 快捷键事件触发！shortcut={:?}, state={:?}", shortcut, event.state);
                 if event.state == ShortcutState::Pressed {
-                    eprintln!("[Rust] Alt+F3 被按下，准备打开截图窗口");
-                    if app_handle_clone.get_webview_window("screenshot_overlay").is_none() {
-                        eprintln!("[Rust] 截图窗口不存在，开始创建");
-                        if let Err(e) = screenshot::open_screenshot_window(app_handle_clone.clone(), false) {
-                            eprintln!("[Rust] 创建截图窗口失败: {}", e);
-                        }
-                    } else {
-                        eprintln!("[Rust] 截图窗口已存在");
+                    eprintln!("[Rust] Alt+F3 被按下，准备先截图再打开窗口");
+                    if let Err(e) = screenshot::capture_screen_and_open_window(app_handle_clone.clone()) {
+                        eprintln!("[Rust] 截图并打开窗口失败: {}", e);
                     }
                 }
             }) {
@@ -93,12 +91,19 @@ fn main() {
             screenshot::screenshot_copy,
             screenshot::open_screenshot_window,
             screenshot::close_screenshot_window,
+            screenshot::capture_screen_and_open_window,
             clipboard::copy_text_to_clipboard,
             app::greet,
             app::get_app_info,
             config::load_config,
             config::save_config,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running SnapKit");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app_handle, event| match event {
+            tauri::RunEvent::ExitRequested { api, .. } => {
+                api.prevent_exit();
+            }
+            _ => {}
+        });
 }
